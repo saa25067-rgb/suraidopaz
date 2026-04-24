@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lyra's Puzzle Battle</title>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --p1-color: #4834d4;
+            --p2-color: #eb4d4b;
+            --tile-color: #ffffff;
+            --text-color: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .header { padding: 10px; text-align: center; }
+        
+        .battle-arena {
+            display: flex;
+            width: 100%;
+            height: 70vh;
+            justify-content: space-around;
+            align-items: center;
+        }
+
+        .player-side {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            border-radius: 20px;
+            transition: transform 0.3s;
+        }
+
+        #p1-side { border: 4px solid var(--p1-color); }
+        #p2-side { border: 4px solid var(--p2-color); }
+
+        .winner-anim { transform: scale(1.1); background: rgba(255, 255, 255, 0.1); }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 70px);
+            grid-template-rows: repeat(3, 70px);
+            gap: 8px;
+            background: #333;
+            padding: 8px;
+            border-radius: 8px;
+        }
+
+        .tile {
+            width: 70px;
+            height: 70px;
+            background: var(--tile-color);
+            color: #333;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-radius: 4px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .tile.empty { background: #555; cursor: default; }
+
+        .player-label {
+            font-size: 1.5rem;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .controls { margin-top: 20px; }
+
+        .start-btn {
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            background: #f0932b;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(240, 147, 43, 0.4);
+        }
+
+        .status-msg {
+            margin-top: 15px;
+            font-size: 1.2rem;
+            height: 1.5em;
+            color: #f9ca24;
+        }
+
+        /* どちらかのプレイヤーが勝利した時のオーバーレイ */
+        #victory-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>PUZZLE BATTLE</h1>
+        <p>同じシャッフルからスタートして、相手より早く完成させろ！</p>
+    </div>
+
+    <div class="battle-arena">
+        <div id="p1-side" class="player-side">
+            <div class="player-label" style="color: var(--p1-color);">PLAYER 1</div>
+            <div id="grid1" class="grid"></div>
+        </div>
+
+        <div id="p2-side" class="player-side">
+            <div class="player-label" style="color: var(--p2-color);">PLAYER 2</div>
+            <div id="grid2" class="grid"></div>
+        </div>
+    </div>
+
+    <div id="status" class="status-msg"></div>
+
+    <div class="controls">
+        <button id="start-btn" class="start-btn" onclick="initBattle()">BATTLE START!</button>
+    </div>
+
+    <div id="victory-overlay">
+        <h1 id="winner-text" style="font-size: 4rem;"></h1>
+        <button class="start-btn" onclick="closeOverlay()">REMATCH</button>
+    </div>
+
+    <script>
+        let p1Tiles = [];
+        let p2Tiles = [];
+        let isGaming = false;
+        const size = 3;
+
+        function initBattle() {
+            // 共通のシャッフルシードを作成
+            const initialBoard = [1, 2, 3, 4, 5, 6, 7, 8, null];
+            
+            // 確実に解けるようにシャッフル
+            for (let i = 0; i < 100; i++) {
+                const emptyIdx = initialBoard.indexOf(null);
+                const moves = getValidMoves(emptyIdx);
+                const move = moves[Math.floor(Math.random() * moves.length)];
+                [initialBoard[move], initialBoard[emptyIdx]] = [initialBoard[emptyIdx], initialBoard[move]];
+            }
+
+            p1Tiles = [...initialBoard];
+            p2Tiles = [...initialBoard];
+            isGaming = true;
+            document.getElementById('status').textContent = "GO!!!";
+            renderBoards();
+        }
+
+        function getValidMoves(idx) {
+            const moves = [], r = Math.floor(idx / size), c = idx % size;
+            if (r > 0) moves.push(idx - size);
+            if (r < size - 1) moves.push(idx + size);
+            if (c > 0) moves.push(idx - 1);
+            if (c < size - 1) moves.push(idx + 1);
+            return moves;
+        }
+
+        function renderBoards() {
+            renderGrid('grid1', p1Tiles, 1);
+            renderGrid('grid2', p2Tiles, 2);
+        }
+
+        function renderGrid(elementId, tiles, playerNum) {
+            const el = document.getElementById(elementId);
+            el.innerHTML = '';
+            tiles.forEach((tile, index) => {
+                const div = document.createElement('div');
+                div.className = `tile ${tile === null ? 'empty' : ''}`;
+                div.textContent = tile || '';
+                if (tile !== null) {
+                    div.onclick = () => moveTile(playerNum, index);
+                }
+                el.appendChild(div);
+            });
+        }
+
+        function moveTile(playerNum, idx) {
+            if (!isGaming) return;
+            
+            let currentTiles = playerNum === 1 ? p1Tiles : p2Tiles;
+            const emptyIdx = currentTiles.indexOf(null);
+            
+            if (isAdjacent(idx, emptyIdx)) {
+                [currentTiles[idx], currentTiles[emptyIdx]] = [currentTiles[emptyIdx], currentTiles[idx]];
+                renderBoards();
+                checkWinner(playerNum, currentTiles);
+            }
+        }
+
+        function isAdjacent(i1, i2) {
+            const r1 = Math.floor(i1 / size), c1 = i1 % size;
+            const r2 = Math.floor(i2 / size), c2 = i2 % size;
+            return Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1;
+        }
+
+        function checkWinner(playerNum, tiles) {
+            const win = tiles.every((v, i) => v === (i === 8 ? null : i + 1));
+            if (win) {
+                isGaming = false;
+                showVictory(playerNum);
+            }
+        }
+
+        function showVictory(playerNum) {
+            const overlay = document.getElementById('victory-overlay');
+            const winText = document.getElementById('winner-text');
+            overlay.style.display = 'flex';
+            winText.textContent = `PLAYER ${playerNum} WINS!`;
+            winText.style.color = playerNum === 1 ? 'var(--p1-color)' : 'var(--p2-color)';
+        }
+
+        function closeOverlay() {
+            document.getElementById('victory-overlay').style.display = 'none';
+            initBattle();
+        }
+
+        // 初期表示
+        const dummy = [1, 2, 3, 4, 5, 6, 7, 8, null];
+        p1Tiles = [...dummy];
+        p2Tiles = [...dummy];
+        renderBoards();
+    </script>
+</body>
+</html>
